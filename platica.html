@@ -233,6 +233,9 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9f
   var sesion = store.get("platica_sesion") || nuevaSesion(); store.set("platica_sesion", sesion);
   var historial = []; try { historial = JSON.parse(store.get("platica_hist") || "[]"); } catch (e) { historial = []; }
   var vozActiva = true, manosLibres = false, ocupado = false, inicioTs = Date.now(), elegidas = [];
+  // Últimas opciones mostradas: se guardan para volver a pintarlas si el cliente recarga o regresa a la página.
+  var ultimasOps = []; try { ultimasOps = JSON.parse(store.get("platica_ops") || "[]"); } catch (e) { ultimasOps = []; }
+  var enPantalla = [];
 
   // ---------- Reloj de "llamada" ----------
   setInterval(function () {
@@ -248,6 +251,8 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9f
     chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
   }
   function tarjetas(ops) {
+    ultimasOps = ops; store.set("platica_ops", JSON.stringify(ops));
+    ops.forEach(function (o) { if (enPantalla.indexOf(o.clave) < 0) enPantalla.push(o.clave); });
     var cont = document.createElement("div"); cont.className = "opciones";
     ops.forEach(function (o) {
       var t = document.createElement("div"); t.className = "op";
@@ -268,6 +273,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9f
     chat.appendChild(cont); chat.scrollTop = chat.scrollHeight;
   }
   historial.forEach(function (m) { burbuja(m.rol, m.texto); });
+  if (historial.length && ultimasOps.length) tarjetas(ultimasOps);
 
   // ---------- Voz de MAX (síntesis del navegador) ----------
   var voz = null;
@@ -339,7 +345,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9f
     entrada.value = ""; ocupado = true; callar();
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     estado.textContent = "MAX está pensando…";
-    post("/turno", { sesion: sesion, texto: texto, historial: historial }).then(function (d) {
+    post("/turno", { sesion: sesion, texto: texto, historial: historial, en_pantalla: enPantalla }).then(function (d) {
       ocupado = false;
       if (!d.ok) { estado.textContent = d.error || "Algo falló. Intenta de nuevo."; burbuja("max", d.error || "Se me fue la señal. ¿Me lo repites?"); return; }
       burbuja("max", d.respuesta); historial.push({ rol: "max", texto: d.respuesta }); guardar();
@@ -417,7 +423,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.9f
       if (!d.ok) { $("pasoDatos").classList.remove("oculto"); $("pasoEspera").classList.add("oculto"); $("mError").textContent = d.error || "No se pudo enviar."; return; }
       $("pasoDatos").classList.add("oculto"); $("pasoEspera").classList.add("oculto"); $("pasoListo").classList.remove("oculto");
       decir("Listo, " + nombre.split(" ")[0] + ". Ya te mandé tu resumen por WhatsApp y tu coach ya tiene tu perfil. Gracias por platicar conmigo.");
-      try { sessionStorage.removeItem("platica_sesion"); sessionStorage.removeItem("platica_hist"); } catch (e) {}
+      try { sessionStorage.removeItem("platica_sesion"); sessionStorage.removeItem("platica_hist"); sessionStorage.removeItem("platica_ops"); } catch (e) {}
     });
   }
 })();
